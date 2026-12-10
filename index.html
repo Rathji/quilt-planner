@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Quilt Planner">
+<title>Quilt Planner</title>
+<style>
+  :root {
+    --bg: #f6f2ea; --card: #fffdf8; --ink: #2b2620; --muted: #6f665a;
+    --line: #d9cfbf; --accent: #2f5d9b; --accent-ink: #fff; --warn: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button, .cell, .chip { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  h2 { font-size: 18px; margin: 18px 0 6px; }
+  .tabs { display: flex; gap: 6px; }
+  .tabs button {
+    flex: 1; min-height: 44px; border: 1px solid var(--line); background: var(--card);
+    border-radius: 10px; font-weight: 600;
+  }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  main { max-width: 600px; margin: 0 auto; padding: 12px; }
+  section[hidden] { display: none; }
+  p.help { color: var(--muted); margin: 6px 0 12px; font-size: 15px; }
+  .btn {
+    min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); font-weight: 600;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.danger { color: var(--warn); border-color: var(--warn); }
+  .btn:disabled { opacity: .45; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grow { flex: 1; }
+
+  /* design list */
+  .design {
+    display: flex; align-items: center; gap: 10px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px; margin-bottom: 8px;
+  }
+  .pair { display: flex; border: 1px solid #0003; border-radius: 6px; overflow: hidden; flex: none; }
+  .pair .sw { width: 44px; height: 44px; }
+  .pair .sw + .sw { border-left: 2px solid #fff; }
+  .design .info { flex: 1; min-width: 0; }
+  .design .code { font-weight: 700; }
+  .design .sub { color: var(--muted); font-size: 14px; }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 8px; background: #efe4cf; margin-left: 4px; }
+  .total { margin: 10px 0; padding: 10px; border-radius: 10px; background: #efe9dc; font-size: 15px; }
+  .total.bad { background: #fbe4e1; color: var(--warn); }
+
+  /* editor */
+  #editor {
+    position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+  }
+  #editor .inner { max-width: 600px; margin: 0 auto; }
+  label.f { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 15px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; font-size: 17px;
+  }
+  textarea { min-height: 120px; font-family: ui-monospace, Menlo, monospace; font-size: 16px; }
+  .side { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-top: 12px; }
+  .side h3 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+  .side h3 .sw { width: 56px; height: 56px; border-radius: 6px; border: 1px solid #0003; flex: none; }
+  .swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .swatches button { aspect-ratio: 1; border-radius: 8px; border: 2px solid #0002; padding: 0; min-height: 36px; }
+  .swatches button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .custom { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 15px; }
+  input[type=color] { width: 56px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .stepper { display: flex; gap: 6px; align-items: center; }
+  .stepper button { width: 48px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 22px; font-weight: 700; }
+  .stepper input { width: 80px; text-align: center; }
+  .check { display: flex; align-items: center; gap: 10px; margin: 14px 0; min-height: 44px; }
+  .check input { width: 26px; height: 26px; flex: none; }
+
+  /* quilt */
+  .size { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .size > div { flex: 1; min-width: 150px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; min-height: 44px; border: 0; background: var(--card); font-weight: 600; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .palette { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 2px 10px; }
+  .chip {
+    flex: none; min-width: 58px; min-height: 64px; border: 2px solid var(--line); border-radius: 10px;
+    background: var(--card); padding: 4px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 2px; font-size: 13px; font-weight: 600;
+  }
+  .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .chip .sw { width: 34px; height: 34px; border-radius: 5px; border: 1px solid #0003; }
+  .chip .ico { font-size: 22px; line-height: 34px; height: 34px; }
+  .chip .left.out { color: var(--muted); }
+  .chip .left.over { color: var(--warn); }
+  .gridwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .grid { display: grid; gap: 2px; }
+  .lab { font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+  .cell {
+    aspect-ratio: 1; border-radius: 3px; border: 0; padding: 0; position: relative;
+    background: #e9e2d3; display: flex; align-items: center; justify-content: center; min-width: 0;
+  }
+  .cell.empty { background: repeating-linear-gradient(45deg, #ece5d6 0 6px, #e3dbc9 6px 12px); }
+  .cell .tag { font-size: 11px; font-weight: 700; background: #fffd; color: #111; border-radius: 6px; padding: 0 4px; line-height: 16px; max-width: 100%; overflow: hidden; }
+  .cell.bad { box-shadow: inset 0 0 0 3px var(--warn); }
+  .cell.pick { box-shadow: inset 0 0 0 3px #fff, 0 0 0 3px var(--accent); z-index: 1; }
+  .cell .flip { position: absolute; top: 1px; right: 2px; font-size: 10px; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+  .status { font-size: 15px; margin: 10px 0; }
+  .status div { padding: 2px 0; }
+  .status .warn { color: var(--warn); }
+  #toast {
+    position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30;
+    background: #2b2620; color: #fff; padding: 12px 14px; border-radius: 12px; text-align: center;
+    opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 560px; margin: 0 auto;
+  }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quilt Planner</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="designs" aria-selected="true">1. Squares</button>
+    <button role="tab" data-tab="quilt" aria-selected="false">2. Quilt</button>
+    <button role="tab" data-tab="save" aria-selected="false">3. Save</button>
+  </div>
+</header>
+<main>
+  <section id="tab-designs">
+    <p class="help">List each kind of square. Every square has two sides. Set how many of each you have.</p>
+    <div id="designList"></div>
+    <div id="designTotal" class="total"></div>
+    <button class="btn primary" id="addDesign">+ Add a square design</button>
+  </section>
+
+  <section id="tab-quilt" hidden>
+    <div class="size">
+      <div><label class="f">Squares wide</label><div class="stepper" id="stepW"></div></div>
+      <div><label class="f">Squares long</label><div class="stepper" id="stepH"></div></div>
+    </div>
+    <div class="seg" id="viewSeg">
+      <button data-view="front" aria-pressed="true">Front of quilt</button>
+      <button data-view="back" aria-pressed="false">Back of quilt</button>
+    </div>
+    <p class="help" id="toolHelp"></p>
+    <div class="palette" id="palette"></div>
+    <div class="gridwrap"><div class="grid" id="grid"></div></div>
+    <div class="status" id="status"></div>
+    <div class="row">
+      <button class="btn primary grow" id="auto">Arrange for me</button>
+      <button class="btn" id="undo">Undo</button>
+      <button class="btn" id="clear">Clear</button>
+    </div>
+    <label class="check"><input type="checkbox" id="showCodes"> Show the code on each square</label>
+  </section>
+
+  <section id="tab-save" hidden>
+    <p class="help" id="saveNote"></p>
+    <h2>Keep a copy</h2>
+    <p class="help">Copy this text and paste it into Notes or an email to yourself. It holds your squares and your layout.</p>
+    <textarea id="exportBox" readonly></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="copy">Copy</button></div>
+    <h2>Bring a copy back</h2>
+    <p class="help">Paste saved text here, then press Load.</p>
+    <textarea id="importBox" placeholder="Paste saved text here"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="load">Load</button></div>
+    <h2>Start over</h2>
+    <div class="row"><button class="btn danger" id="reset">Erase everything</button><button class="btn" id="resetYes" hidden>Yes, erase it all</button></div>
+  </section>
+</main>
+<div id="editor" hidden><div class="inner" id="editorInner"></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  var KEY = 'quiltPlanner.v1';
+  var COLORS = [['Red', '#c0392b'], ['Blue', '#2f5d9b'], ['Navy', '#1f2f4f'], ['Light blue', '#8fb4d9'],
+    ['Black', '#1c1c1c'], ['Grey', '#8a8a8a'], ['White', '#f4f1ea'], ['Cream', '#e8d9b5'], ['Yellow', '#e3b62f'],
+    ['Orange', '#d9762b'], ['Green', '#3f7d4e'], ['Purple', '#6d4a8c'], ['Pink', '#d98aa5'], ['Brown', '#7a5236']];
+  var PATTERNS = [['solid', 'Plain'], ['stripes', 'Stripes'], ['diagonal', 'Diagonal stripes'], ['denim', 'Denim (jeans)'],
+    ['plaid', 'Plaid'], ['checks', 'Checks'], ['dots', 'Dots'], ['floral', 'Flowers']];
+  var MAX = 30;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, props) {
+    var e = document.createElement(tag), i, k;
+    if (props) for (k in props) {
+      if (k === 'style') e.style.cssText = props[k];
+      else if (k === 'text') e.textContent = props[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), props[k]);
+      else if (k in e && k !== 'list') e[k] = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    for (i = 2; i < arguments.length; i++) if (arguments[i] != null) e.append(arguments[i]);
+    return e;
+  }
+  function lum(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+  }
+  // CSS background for one side of a square: a colour plus a pattern drawn over it.
+  function bg(s) {
+    var c = s.color, light = lum(c) > 0.6;
+    var o = light ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.75)';
+    var o2 = light ? 'rgba(0,0,0,.22)' : 'rgba(255,255,255,.3)';
+    switch (s.pattern) {
+      case 'stripes': return 'repeating-linear-gradient(90deg,' + o + ' 0 12.5%,transparent 12.5% 25%),' + c;
+      case 'diagonal': return 'repeating-linear-gradient(45deg,' + o + ' 0 9%,transparent 9% 18%),' + c;
+      case 'denim': return 'repeating-linear-gradient(135deg,' + o2 + ' 0 1px,transparent 1px 4px),radial-gradient(circle,transparent 50%,rgba(0,0,0,.28)),' + c;
+      case 'plaid': return 'repeating-linear-gradient(0deg,transparent 0 30%,' + o + ' 30% 34%,transparent 34% 50%),' +
+        'repeating-linear-gradient(90deg,transparent 0 30%,' + o + ' 30% 34%,transparent 34% 50%),' +
+        'repeating-linear-gradient(0deg,' + o2 + ' 0 16%,transparent 16% 50%),' +
+        'repeating-linear-gradient(90deg,' + o2 + ' 0 16%,transparent 16% 50%),' + c;
+      case 'checks': return 'conic-gradient(' + o + ' 25%,transparent 0 50%,' + o + ' 0 75%,transparent 0) 0 0/50% 50%,' + c;
+      case 'dots': return 'radial-gradient(circle,' + o + ' 28%,transparent 31%) 0 0/33.34% 33.34%,' + c;
+      case 'floral':
+        var f = light ? '%23000' : '%23fff';
+        return 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 20 20\'%3E%3Cg fill=\'' + f +
+          '\' fill-opacity=\'.75\'%3E%3Ccircle cx=\'10\' cy=\'5\' r=\'3\'/%3E%3Ccircle cx=\'15\' cy=\'9\' r=\'3\'/%3E%3Ccircle cx=\'13\' cy=\'15\' r=\'3\'/%3E%3Ccircle cx=\'7\' cy=\'15\' r=\'3\'/%3E%3Ccircle cx=\'5\' cy=\'9\' r=\'3\'/%3E%3C/g%3E%3Ccircle cx=\'10\' cy=\'10.5\' r=\'2.2\' fill=\'%23e3b62f\'/%3E%3C/svg%3E") 0 0/50% 50%,' + c;
+      default: return c;
+    }
+  }
+  function sideName(s) {
+    var c = COLORS.filter(function (x) { return x[1] === s.color; })[0];
+    var p = PATTERNS.filter(function (x) { return x[0] === s.pattern; })[0];
+    return (c ? c[0] : 'Custom') + ' ' + (p ? p[1] : '').toLowerCase();
+  }
+
+  // ---------- state ----------
+  var S, storageOK = true, undoStack = [], tool = 'move', pick = null, view = 'front', nextId = 1;
+
+  function starter() {
+    var d = [
+      ['A', '#c0392b', 'stripes', '#2f5d9b', 'denim', 14], ['B', '#1c1c1c', 'stripes', '#1c1c1c', 'denim', 14],
+      ['C', '#2f5d9b', 'plaid', '#8fb4d9', 'denim', 14], ['D', '#3f7d4e', 'checks', '#1f2f4f', 'denim', 14],
+      ['E', '#e8d9b5', 'floral', '#8fb4d9', 'solid', 14], ['F', '#e3b62f', 'dots', '#2f5d9b', 'solid', 14],
+      ['G', '#8a8a8a', 'diagonal', '#1f2f4f', 'solid', 12]
+    ];
+    return {
+      w: 8, h: 12, codes: true, cells: new Array(96).fill(null),
+      designs: d.map(function (x, i) {
+        return { id: String(i + 1), code: x[0], a: { color: x[1], pattern: x[2] }, b: { color: x[3], pattern: x[4] }, count: x[5], noEdge: false };
+      })
+    };
+  }
+  function clampInt(v, lo, hi, dflt) { v = parseInt(v, 10); return isNaN(v) ? dflt : Math.min(hi, Math.max(lo, v)); }
+  function okSide(s) {
+    return s && /^#[0-9a-f]{6}$/i.test(s.color) && PATTERNS.some(function (p) { return p[0] === s.pattern; });
+  }
+  // Returns a clean state object, or null when the data is not a saved quilt.
+  function validate(o) {
+    if (!o || typeof o !== 'object' || !Array.isArray(o.designs) || !Array.isArray(o.cells)) return null;
+    var w = clampInt(o.w, 1, MAX, 0), h = clampInt(o.h, 1, MAX, 0);
+    if (!w || !h || o.cells.length !== w * h) return null;
+    var ids = {}, designs = [];
+    for (var i = 0; i < o.designs.length; i++) {
+      var d = o.designs[i];
+      if (!d || !okSide(d.a) || !okSide(d.b) || ids[d.id]) return null;
+      ids[String(d.id)] = 1;
+      designs.push({
+        id: String(d.id), code: String(d.code || '').slice(0, 4), count: clampInt(d.count, 0, 999, 0), noEdge: !!d.noEdge,
+        a: { color: d.a.color.toLowerCase(), pattern: d.a.pattern }, b: { color: d.b.color.toLowerCase(), pattern: d.b.pattern }
+      });
+    }
+    var cells = o.cells.map(function (c) { return c && ids[String(c.d)] ? { d: String(c.d), f: !!c.f } : null; });
+    return { w: w, h: h, codes: o.codes !== false, designs: designs, cells: cells };
+  }
+  function setState(s) {
+    S = s;
+    nextId = S.designs.reduce(function (m, d) { return Math.max(m, (parseInt(d.id, 10) || 0) + 1); }, 1);
+    pick = null;
+    if (tool !== 'move' && tool !== 'flip' && tool !== 'erase' && !byId(tool)) tool = 'move';
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); storageOK = true; } catch (e) { storageOK = false; }
+  }
+  function load() {
+    try { var t = localStorage.getItem(KEY); return t ? validate(JSON.parse(t)) : null; } catch (e) { storageOK = false; return null; }
+  }
+  function byId(id) { for (var i = 0; i < S.designs.length; i++) if (S.designs[i].id === id) return S.designs[i]; return null; }
+  function placed(id) { var n = 0; S.cells.forEach(function (c) { if (c && c.d === id) n++; }); return n; }
+  function isEdge(i, w, h) { w = w || S.w; h = h || S.h; var r = i / w | 0, c = i % w; return r === 0 || c === 0 || r === h - 1 || c === w - 1; }
+  function edgeCount() { return S.w * S.h - Math.max(0, S.w - 2) * Math.max(0, S.h - 2); }
+  // What a square shows in a given view. Flipped squares show side B on the front.
+  function sideOf(cell, back) { var d = byId(cell.d); return (cell.f !== back) ? d.b : d.a; }
+  function lookKey(cell, back) { var s = sideOf(cell, back); return s.color + s.pattern; }
+  function neighbours(i) {
+    var w = S.w, h = S.h, r = i / w | 0, c = i % w, out = [];
+    if (r > 0) out.push(i - w); if (r < h - 1) out.push(i + w);
+    if (c > 0) out.push(i - 1); if (c < w - 1) out.push(i + 1);
+    return out;
+  }
+  // Number of side-by-side pairs that look the same in one view.
+  function touching(back) {
+    var n = 0, w = S.w;
+    S.cells.forEach(function (c, i) {
+      if (!c) return;
+      var k = lookKey(c, back), r = S.cells[i + 1], d = S.cells[i + w];
+      if ((i % w) < w - 1 && r && lookKey(r, back) === k) n++;
+      if (d && lookKey(d, back) === k) n++;
+    });
+    return n;
+  }
+  function edgeBreaks() {
+    var out = [];
+    S.cells.forEach(function (c, i) { if (c && byId(c.d).noEdge && isEdge(i)) out.push(i); });
+    return out;
+  }
+  function pushUndo() {
+    undoStack.push(JSON.stringify({ w: S.w, h: S.h, cells: S.cells }));
+    if (undoStack.length > 40) undoStack.shift();
+  }
+  function undo() {
+    var t = undoStack.pop();
+    if (!t) return toast('Nothing to undo.');
+    var o = JSON.parse(t);
+    S.w = o.w; S.h = o.h;
+    S.cells = o.cells.map(function (c) { return c && byId(c.d) ? c : null; });
+    pick = null; refresh();
+  }
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2600);
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.random() * (i + 1) | 0, t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  // ---------- squares tab ----------
+  function renderDesigns() {
+    var list = $('designList'); list.textContent = '';
+    S.designs.forEach(function (d) {
+      list.append(el('div', { className: 'design' },
+        el('div', { className: 'pair' }, el('div', { className: 'sw', style: 'background:' + bg(d.a) }), el('div', { className: 'sw', style: 'background:' + bg(d.b) })),
+        el('div', { className: 'info' },
+          el('div', { className: 'code' }, d.code || '?', ' × ' + d.count, d.noEdge ? el('span', { className: 'badge', text: 'not on edge' }) : null),
+          el('div', { className: 'sub', text: sideName(d.a) + ' / ' + sideName(d.b) })),
+        el('button', { className: 'btn', text: 'Edit', onclick: function () { openEditor(d.id); } })));
+    });
+    if (!S.designs.length) list.append(el('p', { className: 'help', text: 'No squares yet. Press the button below to add one.' }));
+    var total = S.designs.reduce(function (n, d) { return n + d.count; }, 0), need = S.w * S.h, box = $('designTotal');
+    var msg = 'You have ' + total + ' squares. The quilt is ' + S.w + ' wide by ' + S.h + ' long, so it needs ' + need + '.';
+    if (total < need) msg += ' You are ' + (need - total) + ' short.';
+    if (total > need) msg += ' ' + (total - need) + ' will be left over.';
+    box.textContent = msg; box.className = 'total' + (total < need ? ' bad' : '');
+  }
+
+  function openEditor(id) {
+    var isNew = !id, src = id ? byId(id) : null;
+    var d = src ? JSON.parse(JSON.stringify(src)) : {
+      id: String(nextId), code: nextCode(), count: 1, noEdge: false,
+      a: { color: COLORS[0][1], pattern: 'solid' }, b: { color: COLORS[1][1], pattern: 'solid' }
+    };
+    var box = $('editorInner'); box.textContent = '';
+    var code = el('input', { type: 'text', value: d.code, maxLength: 4, autocapitalize: 'characters', autocomplete: 'off' });
+    var count = el('input', { type: 'number', value: d.count, min: 0, max: 999, inputMode: 'numeric' });
+    function bump(n) { count.value = clampInt(clampInt(count.value, 0, 999, 0) + n, 0, 999, 0); }
+    var noEdge = el('input', { type: 'checkbox', checked: d.noEdge });
+
+    function sideBox(title, s) {
+      var sw = el('div', { className: 'sw' }), sws = el('div', { className: 'swatches' });
+      var custom = el('input', { type: 'color', value: s.color });
+      var pat = el('select');
+      PATTERNS.forEach(function (p) { pat.append(el('option', { value: p[0], text: p[1], selected: p[0] === s.pattern })); });
+      function paint() {
+        sw.style.background = bg(s);
+        Array.prototype.forEach.call(sws.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.c === s.color)); });
+      }
+      COLORS.forEach(function (c) {
+        var b = el('button', { type: 'button', title: c[0], 'aria-label': c[0], style: 'background:' + c[1], onclick: function () { s.color = c[1]; custom.value = c[1]; paint(); } });
+        b.dataset.c = c[1]; sws.append(b);
+      });
+      custom.addEventListener('input', function () { s.color = custom.value.toLowerCase(); paint(); });
+      pat.addEventListener('change', function () { s.pattern = pat.value; paint(); });
+      paint();
+      return el('div', { className: 'side' }, el('h3', null, sw, title),
+        el('label', { className: 'f', text: 'Colour' }), sws,
+        el('div', { className: 'custom' }, custom, 'Any other colour'),
+        el('label', { className: 'f', text: 'Pattern' }), pat);
+    }
+    function close() { $('editor').hidden = true; refresh(); }
+
+    box.append(
+      el('h2', { text: isNew ? 'New square design' : 'Edit square design' }),
+      el('label', { className: 'f', text: 'Code (a short name, such as A or RS)' }), code,
+      sideBox('Side 1 (front)', d.a), sideBox('Side 2 (back)', d.b),
+      el('label', { className: 'f', text: 'How many of these squares do you have?' }),
+      el('div', { className: 'stepper' },
+        el('button', { type: 'button', text: '−', 'aria-label': 'One fewer', onclick: function () { bump(-1); } }), count,
+        el('button', { type: 'button', text: '+', 'aria-label': 'One more', onclick: function () { bump(1); } })),
+      el('label', { className: 'check' }, noEdge, 'Keep this square off the outside edge'),
+      el('div', { className: 'row' },
+        el('button', { className: 'btn primary grow', text: 'Save', onclick: function () {
+          d.code = code.value.trim().slice(0, 4) || nextCode();
+          d.count = clampInt(count.value, 0, 999, 0); d.noEdge = noEdge.checked;
+          if (isNew) { S.designs.push(d); nextId++; } else S.designs[S.designs.indexOf(src)] = d;
+          close();
+        } }),
+        el('button', { className: 'btn', text: 'Cancel', onclick: close }),
+        isNew ? null : el('button', { className: 'btn danger', text: 'Delete', onclick: function () {
+          pushUndo();
+          S.designs.splice(S.designs.indexOf(src), 1);
+          S.cells = S.cells.map(function (c) { return c && c.d === src.id ? null : c; });
+          if (tool === src.id) tool = 'move';
+          close(); toast('Design ' + src.code + ' deleted.');
+        } })));
+    $('editor').hidden = false; $('editor').scrollTop = 0;
+  }
+  function nextCode() {
+    var used = S.designs.map(function (d) { return d.code; });
+    for (var i = 0; i < 26; i++) { var c = String.fromCharCode(65 + i); if (used.indexOf(c) < 0) return c; }
+    return String(S.designs.length + 1);
+  }
+
+  // ---------- quilt tab ----------
+  function stepper(host, get, set) {
+    host.textContent = '';
+    var inp = el('input', { type: 'number', value: get(), min: 1, max: MAX, inputMode: 'numeric', onchange: function () { set(clampInt(inp.value, 1, MAX, get())); } });
+    host.append(el('button', { type: 'button', text: '−', 'aria-label': 'Smaller', onclick: function () { set(Math.max(1, get() - 1)); } }), inp,
+      el('button', { type: 'button', text: '+', 'aria-label': 'Bigger', onclick: function () { set(Math.min(MAX, get() + 1)); } }));
+  }
+  // Changes the quilt size and keeps every square that still fits.
+  function resize(w, h) {
+    if (w === S.w && h === S.h) return;
+    pushUndo();
+    var cells = new Array(w * h).fill(null);
+    for (var r = 0; r < Math.min(h, S.h); r++) for (var c = 0; c < Math.min(w, S.w); c++) cells[r * w + c] = S.cells[r * S.w + c];
+    S.w = w; S.h = h; S.cells = cells; pick = null; refresh();
+  }
+  var HELP = {
+    move: 'Move: tap one square, then tap another to swap them.',
+    flip: 'Turn over: tap a square to turn it so its other side faces the front.',
+    erase: 'Remove: tap a square to take it off the quilt.'
+  };
+  function renderPalette() {
+    var p = $('palette'); p.textContent = '';
+    function chip(key, inner, label, sub, cls) {
+      p.append(el('button', { className: 'chip', 'aria-pressed': String(tool === key), onclick: function () { tool = key; pick = null; renderQuilt(); } },
+        inner, el('span', { text: label }), sub != null ? el('span', { className: 'left ' + (cls || ''), text: sub }) : null));
+    }
+    chip('move', el('span', { className: 'ico', text: '⇄' }), 'Move');
+    chip('flip', el('span', { className: 'ico', text: '↻' }), 'Turn over');
+    chip('erase', el('span', { className: 'ico', text: '✕' }), 'Remove');
+    S.designs.forEach(function (d) {
+      var left = d.count - placed(d.id);
+      chip(d.id, el('span', { className: 'sw', style: 'background:' + bg(view === 'back' ? d.b : d.a) }), d.code,
+        left < 0 ? (-left) + ' over' : left + ' left', left < 0 ? 'over' : left === 0 ? 'out' : '');
+    });
+    var d = byId(tool);
+    $('toolHelp').textContent = d ? 'Tap an empty or filled space to put square ' + d.code + ' there.' : HELP[tool];
+  }
+  function renderGrid() {
+    var g = $('grid'), w = S.w, h = S.h, back = view === 'back', bad = edgeBreaks();
+    g.textContent = '';
+    g.style.gridTemplateColumns = '20px repeat(' + w + ', minmax(34px, 1fr))';
+    g.append(el('div'));
+    for (var dc = 0; dc < w; dc++) g.append(el('div', { className: 'lab', text: String(back ? w - dc : dc + 1) }));
+    for (var r = 0; r < h; r++) {
+      g.append(el('div', { className: 'lab', text: String(r + 1) }));
+      for (dc = 0; dc < w; dc++) (function (i) {
+        var c = S.cells[i], b = el('button', { className: 'cell', onclick: function () { tap(i); } });
+        b.dataset.i = i;
+        if (c) {
+          var d = byId(c.d);
+          b.style.background = bg(sideOf(c, back));
+          b.setAttribute('aria-label', 'Row ' + (r + 1) + ' column ' + (i % w + 1) + ', square ' + d.code);
+          if (S.codes) b.append(el('span', { className: 'tag', text: d.code }));
+          if (c.f) b.append(el('span', { className: 'flip', text: '↻' }));
+        } else {
+          b.classList.add('empty');
+          b.setAttribute('aria-label', 'Row ' + (r + 1) + ' column ' + (i % w + 1) + ', empty');
+        }
+        if (bad.indexOf(i) >= 0) b.classList.add('bad');
+        if (pick === i) b.classList.add('pick');
+        g.append(b);
+      })(r * w + (back ? w - 1 - dc : dc)); // the back view mirrors the columns left to right
+    }
+  }
+  function renderStatus() {
+    var st = $('status'); st.textContent = '';
+    var n = S.w * S.h, filled = S.cells.filter(Boolean).length, total = S.designs.reduce(function (a, d) { return a + d.count; }, 0);
+    var allowed = S.designs.reduce(function (a, d) { return a + (d.noEdge ? 0 : d.count); }, 0);
+    function line(t, warn) { st.append(el('div', { className: warn ? 'warn' : '', text: t })); }
+    line(filled + ' of ' + n + ' spaces filled.');
+    if (filled) line('Matching squares side by side: ' + touching(false) + ' on the front, ' + touching(true) + ' on the back.');
+    var bad = edgeBreaks().length;
+    if (bad) line(bad + ' square' + (bad > 1 ? 's are' : ' is') + ' on the edge and should not be (red outline).', true);
+    if (total < n) line('Your list has ' + total + ' squares. This quilt needs ' + n + '.', true);
+    if (allowed < edgeCount() && total >= n) line('The edge needs ' + edgeCount() + ' squares. Only ' + allowed + ' are allowed on the edge.', true);
+  }
+  function renderQuilt() {
+    stepper($('stepW'), function () { return S.w; }, function (v) { resize(v, S.h); });
+    stepper($('stepH'), function () { return S.h; }, function (v) { resize(S.w, v); });
+    Array.prototype.forEach.call($('viewSeg').children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.view === view)); });
+    $('showCodes').checked = S.codes;
+    renderPalette(); renderGrid(); renderStatus();
+  }
+  function tap(i) {
+    var c = S.cells[i];
+    if (tool === 'move') {
+      if (pick === null) { if (!c) return toast('Tap a square first, then tap where it should go.'); pick = i; return renderQuilt(); }
+      if (pick === i) { pick = null; return renderQuilt(); }
+      var a = S.cells[pick];
+      if ((a && byId(a.d).noEdge && isEdge(i)) || (c && byId(c.d).noEdge && isEdge(pick))) {
+        var who = byId((a && byId(a.d).noEdge && isEdge(i)) ? a.d : c.d);
+        pick = null; renderQuilt(); return toast('Square ' + who.code + ' has to stay off the edge.');
+      }
+      pushUndo(); S.cells[i] = a; S.cells[pick] = c; pick = null;
+    } else if (tool === 'flip') {
+      if (!c) return;
+      pushUndo(); c.f = !c.f;
+    } else if (tool === 'erase') {
+      if (!c) return;
+      pushUndo(); S.cells[i] = null;
+    } else {
+      var d = byId(tool);
+      if (!d || (c && c.d === d.id)) return;
+      if (d.noEdge && isEdge(i)) return toast('Square ' + d.code + ' has to stay off the edge.');
+      if (placed(d.id) >= d.count) return toast('No ' + d.code + ' squares left. Change the count on the Squares page.');
+      pushUndo(); S.cells[i] = { d: d.id, f: false };
+    }
+    refresh();
+  }
+
+  // Fills the quilt from the counts. Squares marked "off the edge" only go inside.
+  // Then swaps squares to cut down matching neighbours on both the front and the back.
+  function autoArrange() {
+    var w = S.w, h = S.h, n = w * h, i;
+    var total = S.designs.reduce(function (a, d) { return a + d.count; }, 0);
+    if (!total) return toast('Add some squares on the Squares page first.');
+    pushUndo();
+    var edge = [], inside = [], allowed = [], restricted = [];
+    for (i = 0; i < n; i++) (isEdge(i) ? edge : inside).push(i);
+    S.designs.forEach(function (d) { for (var k = 0; k < d.count; k++) (d.noEdge ? restricted : allowed).push(d.id); });
+    shuffle(edge); shuffle(inside); shuffle(allowed); shuffle(restricted);
+    var cells = new Array(n).fill(null);
+    // Keep enough edge-allowed squares for the edge. Extra ones share the inside with the restricted squares.
+    var forEdge = allowed.splice(0, Math.min(edge.length, allowed.length));
+    edge.forEach(function (ix) { if (forEdge.length) cells[ix] = { d: forEdge.pop(), f: false }; });
+    // When the inside is too small for everything, take a random mix of what is left.
+    var pool = shuffle(restricted.concat(allowed)).slice(0, inside.length);
+    inside.forEach(function (ix) { if (pool.length) cells[ix] = { d: pool.pop(), f: false }; });
+    S.cells = cells;
+
+    function local(ix) {
+      var c = cells[ix], s = 0; if (!c) return 0;
+      var kf = lookKey(c, false), kb = lookKey(c, true), nb = neighbours(ix);
+      for (var q = 0; q < nb.length; q++) { var o = cells[nb[q]]; if (!o) continue; if (lookKey(o, false) === kf) s++; if (lookKey(o, true) === kb) s++; }
+      return s;
+    }
+    var steps = 400 * n;
+    for (var t = 0; t < steps; t++) {
+      var p = Math.random() * n | 0, q = Math.random() * n | 0, a = cells[p], b = cells[q];
+      if (p === q || (!a && !b) || (a && b && a.d === b.d)) continue;
+      if ((a && byId(a.d).noEdge && isEdge(q)) || (b && byId(b.d).noEdge && isEdge(p))) continue;
+      var before = local(p) + local(q);
+      cells[p] = b; cells[q] = a;
+      var after = local(p) + local(q), temp = 0.6 * (1 - t / steps);
+      if (after > before && Math.random() >= Math.exp((before - after) / Math.max(temp, 1e-6))) { cells[p] = a; cells[q] = b; }
+    }
+    pick = null; refresh();
+    var filled = cells.filter(Boolean).length, msg = 'Arranged ' + filled + ' squares.';
+    if (filled < n) msg += ' ' + (n - filled) + ' spaces are empty.';
+    if (total > filled) msg += ' ' + (total - filled) + ' squares did not fit.';
+    toast(msg);
+  }
+
+  // ---------- save tab ----------
+  function renderSave() {
+    $('saveNote').textContent = storageOK
+      ? 'Your work saves on this phone by itself each time you change something. Keep a copy as well, in case the phone clears it.'
+      : 'This phone is not saving your work by itself. Use Copy below before you close the page.';
+    $('exportBox').value = JSON.stringify(S);
+  }
+  function refresh() { save(); renderDesigns(); renderQuilt(); renderSave(); }
+
+  // ---------- wiring ----------
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) {
+        x.setAttribute('aria-selected', String(x === b));
+        $('tab-' + x.dataset.tab).hidden = x !== b;
+      });
+      window.scrollTo(0, 0);
+    });
+  });
+  $('addDesign').addEventListener('click', function () { openEditor(null); });
+  Array.prototype.forEach.call($('viewSeg').children, function (b) {
+    b.addEventListener('click', function () { view = b.dataset.view; pick = null; renderQuilt(); });
+  });
+  $('auto').addEventListener('click', autoArrange);
+  $('undo').addEventListener('click', undo);
+  $('clear').addEventListener('click', function () {
+    if (!S.cells.some(Boolean)) return;
+    pushUndo(); S.cells = new Array(S.w * S.h).fill(null); pick = null; refresh(); toast('Quilt cleared. Press Undo to bring it back.');
+  });
+  $('showCodes').addEventListener('change', function () { S.codes = $('showCodes').checked; refresh(); });
+  $('copy').addEventListener('click', function () {
+    var box = $('exportBox');
+    function fallback() { box.focus(); box.select(); box.setSelectionRange(0, box.value.length); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} toast(ok ? 'Copied.' : 'Press and hold the text, then choose Copy.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(function () { toast('Copied.'); }, fallback);
+    else fallback();
+  });
+  $('load').addEventListener('click', function () {
+    var s = null;
+    try { s = validate(JSON.parse($('importBox').value)); } catch (e) {}
+    if (!s) return toast('That text is not a saved quilt.');
+    undoStack = []; setState(s); $('importBox').value = ''; refresh(); toast('Loaded.');
+  });
+  $('reset').addEventListener('click', function () { $('resetYes').hidden = !$('resetYes').hidden; });
+  $('resetYes').addEventListener('click', function () {
+    undoStack = []; setState(starter()); $('resetYes').hidden = true; refresh(); toast('Back to the starting example.');
+  });
+
+  setState(load() || starter());
+  refresh();
+
+  // Hooks for checking the page from a test script.
+  window.QP = {
+    state: function () { return S; }, auto: autoArrange, resize: resize, tap: tap, undo: undo,
+    setTool: function (t) { tool = t; pick = null; renderQuilt(); }, setView: function (v) { view = v; renderQuilt(); },
+    touching: touching, edgeBreaks: edgeBreaks, validate: validate, isEdge: isEdge
+  };
+})();
+</script>
+</body>
+</html>
